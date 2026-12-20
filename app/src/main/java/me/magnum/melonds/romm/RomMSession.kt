@@ -1,5 +1,6 @@
 package me.magnum.melonds.romm
 
+import io.github.theprismsystem.romm.RomMNative
 import io.github.theprismsystem.romm.sync.RomMGameSession
 import me.magnum.melonds.domain.model.rom.Rom
 
@@ -14,6 +15,6 @@ object RomMSession {
 
     /** Call before the emulator stops, which it can't while the game waits for RomM. */
     fun stopping() {
-        if (RomMGameSession.isPlaying) RomMFileReader.quitGame()
+        if (RomMGameSession.isPlaying) RomMNative.quitGame()
     }
 }

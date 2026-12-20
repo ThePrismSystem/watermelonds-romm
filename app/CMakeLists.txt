@@ -266,4 +266,3 @@ endif()
 # RomM: stream games from a RomM server through RomM-On-Demand.
 include(../externals/RomM-On-Demand/android/native/RomMKit.cmake)
 romm_kit_add(melonDS-android-frontend "${CMAKE_CURRENT_SOURCE_DIR}/../romm/sdk/lib/${ANDROID_ABI}/libromm.so")
-target_sources(melonDS-android-frontend PRIVATE "${ANDROID_CPP_DIR}/romm/RomMFileReader.cpp")

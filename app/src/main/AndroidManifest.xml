@@ -238,7 +238,7 @@
         </provider>
 
         <provider
-            android:name=".romm.RomMFilesProvider"
+            android:name="io.github.theprismsystem.romm.RomMFilesProvider"
             android:authorities="${applicationId}.romm"
             android:exported="false" />
 

@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.fragment.app.FragmentManager
 import io.github.theprismsystem.romm.RomMCovers
 import io.github.theprismsystem.romm.RomMFile
+import io.github.theprismsystem.romm.RomMFileAddress
 import io.github.theprismsystem.romm.RomMGameNames
 import io.github.theprismsystem.romm.RomMManager
 import io.github.theprismsystem.romm.RomMPaths
@@ -16,8 +17,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.domain.repositories.SettingsRepository
@@ -30,10 +29,6 @@ val Rom.isInRomM: Boolean get() = RomMLibrary.isGame(uri)
 object RomMLibrary {
     /** Where the list shows RomM's games, like the document ID of a folder on the device. */
     const val FOLDER_ID = "romm:"
-
-    private const val SCHEME = "romm"
-    private const val AUTHORITY_SUFFIX = ".romm"
-    private const val CONNECT_TIMEOUT_MS = 15_000L
 
     private fun events() = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -72,11 +67,11 @@ object RomMLibrary {
     private fun isSignedIn() = RomMManager.isInitialized && RomMManager.prefs.hasCredentials
 
     /** Whether this is the address of a game in RomM, here or as other apps give it (`romm://<file ID>/<name>`). */
-    fun isGame(uri: Uri) = uri.scheme == SCHEME || uri.authority?.endsWith(AUTHORITY_SUFFIX) == true
+    fun isGame(uri: Uri) = RomMFileAddress.of(uri) != null
 
     fun fileAt(uri: Uri): RomMFile? {
-        if (!RomMManager.isInitialized) return null
-        return RomMManager.fileForPath(if (uri.scheme == SCHEME) uri.toString() else "${RomMPaths.PREFIX}${uri.pathSegments.firstOrNull()}/")
+        val game = RomMFileAddress.of(uri) as? RomMFileAddress.Game ?: return null
+        return if (RomMManager.isInitialized) RomMManager.fileForPath("${RomMPaths.PREFIX}${game.fileId}/") else null
     }
 
     /** Whether RomM can be reached, but doesn't have the game at this address. */
@@ -89,8 +84,7 @@ object RomMLibrary {
         name = name,
         developerName = "",
         fileName = file.filename,
-        uri = Uri.Builder().scheme("content").authority(RomMManager.context.packageName + AUTHORITY_SUFFIX)
-            .appendPath(file.fileId.toString()).appendPath(file.filename).build(),
+        uri = RomMFileAddress.uriOf(RomMManager.context, file),
         parentTreeUri = null,
         config = RomConfig.default(),
         isDsiWareTitle = RomMManager.tabOf(file) == WatermelonRomMHost.DSI,
@@ -129,12 +123,6 @@ object RomMLibrary {
 
     internal fun onGameStarted(rom: Rom) {
         started = rom
-    }
-
-    /** Blocking. */
-    fun connect(): Boolean {
-        if (!RomMManager.isInitialized) return false
-        return runBlocking { withTimeoutOrNull(CONNECT_TIMEOUT_MS) { RomMManager.ensureConnected() } } == true
     }
 
     /** RomM's cover for one of its games; null if it has none. Blocking. */
