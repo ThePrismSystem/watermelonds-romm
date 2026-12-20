@@ -13,6 +13,11 @@ object RomMSession {
         RomMGameSession.prepare(RomMLibrary.pathOf(rom))
     }
 
+    /** The game runs, so its loading bar can go. */
+    fun running() {
+        if (RomMGameSession.isPlaying) RomMNative.frameShown()
+    }
+
     /** Call before the emulator stops, which it can't while the game waits for RomM. */
     fun stopping() {
         if (RomMGameSession.isPlaying) RomMNative.quitGame()

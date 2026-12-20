@@ -949,6 +949,7 @@ class EmulatorViewModel @Inject constructor(
                         _toastEvent.tryEmit(ToastEvent.GbaLoadFailed)
                     }
                     _emulatorState.value = EmulatorState.RunningRom(rom)
+                    RomMSession.running()
                     maybeAutoLoadStateOnLaunch(rom)
                     DebugCommandStateStore.onRunningRomReady(rom.uri, rom.name)
                     startTrackingFps()
