@@ -13,3 +13,6 @@ rcheevos-api/bin/
 *.patch
 !/app/librashader-patches/*.patch
 
+# RomM
+/romm/sdk/
+/docs/superpowers/

@@ -1645,7 +1645,8 @@ class SharedPreferencesSettingsRepository(
 
         return when (saveStateLocation) {
             SaveStateLocation.SAVE_DIR -> getSaveFileDirectory(rom)
-            SaveStateLocation.ROM_DIR -> getRomParentDirectory(rom)
+            // RomM: a game without a folder has its states beside its save.
+            SaveStateLocation.ROM_DIR -> if (rom.parentTreeUri != null) getRomParentDirectory(rom) else getSaveFileDirectory(rom)
             SaveStateLocation.INTERNAL_DIR -> {
                 val saveStateDir = File(context.getExternalFilesDir(null), "savestates")
                 if (!saveStateDir.isDirectory) {

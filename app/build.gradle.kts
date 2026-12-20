@@ -18,6 +18,11 @@ data class LibrashaderAbiTarget(
     val clangPrefix: String,
 )
 
+// RomM: the engine is built for these. -Promm.abi=arm64-v8a builds for one ABI only.
+val rommAbis = providers.gradleProperty("romm.abi").orNull?.split(",") ?: listOf("arm64-v8a", "x86_64")
+// The number of this fork's release of a WatermelonDS version, from -Promm.release.
+val rommRelease = providers.gradleProperty("romm.release").map { it.toInt() }.getOrElse(0)
+
 android {
     testBuildType = "release"
 
@@ -49,15 +54,15 @@ android {
     compileSdk = AppConfig.compileSdkVersion
     ndkVersion = AppConfig.ndkVersion
     defaultConfig {
-        applicationId = "me.magnum.melondualds"
+        applicationId = "io.github.theprismsystem.watermelondsromm" // RomM: installs beside WatermelonDS
         minSdk = AppConfig.minSdkVersion
         targetSdk = AppConfig.targetSdkVersion
-        versionCode = AppConfig.versionCode
-        versionName = AppConfig.versionName
-        manifestPlaceholders["appName"] = "@string/app_name"
+        versionCode = AppConfig.versionCode * 100 + rommRelease
+        versionName = AppConfig.versionName + if (rommRelease > 0) "-romm.$rommRelease" else ""
+        manifestPlaceholders["appName"] = "WatermelonDS RomM"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86_64"))
+            abiFilters.addAll(rommAbis)
         }
         externalNativeBuild {
             cmake {
@@ -136,6 +141,7 @@ android {
         // Adds exported schema location as test app assets.
         getByName("androidTest").assets.directories += "$projectDir/schemas"
         getByName("main").jniLibs.srcDir("$buildDir/generated/librashader/jniLibs")
+        getByName("main").jniLibs.srcDir("../romm/sdk/lib") // RomM: libromm.so from build-libromm.sh
     }
     packaging {
         jniLibs {
@@ -265,7 +271,7 @@ val librashaderAbiTargets = listOf(
         ndkLibTriple = "x86_64-linux-android",
         clangPrefix = "x86_64-linux-android",
     ),
-)
+).filter { it.abi in rommAbis }
 
 fun librashaderToolSearchDirs(): List<File> {
     val pathDirs = System.getenv("PATH")
@@ -588,6 +594,7 @@ dependencies {
     implementation(projects.masterswitch)
     implementation(projects.rcheevosApi)
     implementation(projects.common)
+    implementation(project(":romm-kit"))
 
     implementation(libs.androidx.activity)
     implementation(libs.androidx.activity.compose)

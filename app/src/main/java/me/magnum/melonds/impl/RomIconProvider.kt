@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
 import me.magnum.melonds.domain.model.rom.Rom
+import me.magnum.melonds.romm.isInRomM
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.*
@@ -81,6 +82,9 @@ class RomIconProvider(private val context: Context, private val romFileProcessor
                 return BitmapFactory.decodeFile(iconFile.absolutePath)
             }
         }
+
+        // RomM: reading every game for its icon would download a part of each.
+        if (rom.isInRomM && rom.metadataPending) return null
 
         val romDocument = DocumentFile.fromSingleUri(context, rom.uri) ?: return null
         val romProcessor = romFileProcessorFactory.getFileRomProcessorForDocument(romDocument) ?: return null

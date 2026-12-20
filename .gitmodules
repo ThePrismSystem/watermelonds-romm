@@ -14,3 +14,6 @@
 [submodule "app/src/main/cpp/zstd"]
 	path = app/src/main/cpp/zstd
 	url = https://github.com/facebook/zstd.git
+[submodule "externals/RomM-On-Demand"]
+	path = externals/RomM-On-Demand
+	url = https://github.com/ThePrismSystem/RomM-On-Demand.git

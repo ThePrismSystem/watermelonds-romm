@@ -1,6 +1,7 @@
 package me.magnum.melonds.ui.romlist.boxart
 
 import android.content.Context
+import android.net.Uri
 import android.util.LruCache
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,8 @@ import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomIconSource
 import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.romm.RomMLibrary
+import me.magnum.melonds.romm.isInRomM
 import java.io.IOException
 import java.lang.ref.WeakReference
 import java.security.MessageDigest
@@ -45,7 +48,7 @@ class BoxArtRepository @Inject constructor(
     }
 
     internal suspend fun getLibraryBoxArtUrl(rom: Rom, normalLane: Semaphore): String? = withContext(Dispatchers.IO) {
-        val lookup = normalLane.withPermit { findBoxArt(rom, allowVerification = true) }
+        val lookup = normalLane.withPermit { findBoxArt(rom, allowVerification = !rom.isInRomM) }
         if (lookup.aliases.isEmpty()) return@withContext lookup.url
 
         verificationLane.withPermit {
@@ -62,8 +65,10 @@ class BoxArtRepository @Inject constructor(
 
     private fun findBoxArt(rom: Rom, allowVerification: Boolean): Lookup {
         if (!settingsRepository.isRomCoverEnabled() || rom.config.iconSource != RomIconSource.DEFAULT ||
-            rom.isInstalledDsiWareShortcut || rom.metadataPending
+            rom.isInstalledDsiWareShortcut
         ) return Lookup(null)
+        if (rom.isInRomM) RomMLibrary.cover(rom)?.let { return Lookup(Uri.fromFile(it).toString()) }
+        if (rom.metadataPending) return Lookup(null)
 
         val info = if (rom.cartridge == null) {
             romFileProcessorFactory.getFileRomProcessorForFileName(rom.fileName)?.getSourceRomInfo(rom)

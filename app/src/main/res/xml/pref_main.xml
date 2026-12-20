@@ -18,6 +18,13 @@
             android:fragment="me.magnum.melonds.ui.settings.fragments.RomsPreferencesFragment" />
 
     <Preference
+            android:key="settings_home_romm"
+            android:title="@string/romm_title"
+            android:summary="@string/romm_settings_summary"
+            app:icon="@drawable/romm_ic_cloud"
+            android:layout="@layout/preference_main_card" />
+
+    <Preference
             android:key="settings_home_save_files"
             android:title="@string/category_save_files"
             android:summary="@string/category_save_files_summary"

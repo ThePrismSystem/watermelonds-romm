@@ -1,5 +1,10 @@
 package me.magnum.melonds.ui.emulator
 
+import io.github.theprismsystem.romm.R as RomMR
+import io.github.theprismsystem.romm.RomMManager
+import io.github.theprismsystem.romm.sync.RomMGameSession
+import me.magnum.melonds.romm.RomMSession
+import me.magnum.melonds.romm.isInRomM
 import me.magnum.melonds.multiplayer.phantom.PhantomPlayer
 import me.magnum.melonds.multiplayer.MultiplayerSession
 import me.magnum.melonds.multiplayer.MultiplayerRoom
@@ -800,12 +805,18 @@ class EmulatorViewModel @Inject constructor(
                 val refreshedRom = refreshRomForLaunch(rom)
                 _emulatorState.value = if (refreshedRom != null) {
                     EmulatorState.ValidatingRom(refreshedRom)
+                } else if (rom.isInRomM) {
+                    unavailableInRomM()
                 } else {
                     EmulatorState.RomNotFoundError(rom.uri.toString())
                 }
             }
         }
     }
+
+    private fun unavailableInRomM(isUnknown: Boolean = false) = EmulatorState.RomLoadError(
+        context.getString(if (isUnknown) R.string.romm_game_unknown else RomMR.string.romm_stream_unavailable)
+    )
 
     private suspend fun refreshRomForLaunch(rom: Rom): Rom? {
         return romsRepository.getRomAtUri(rom.uri) ?: rom.takeUnless { it.metadataPending }
@@ -822,7 +833,9 @@ class EmulatorViewModel @Inject constructor(
 
     private fun frontendRomLaunchState(lookup: FrontendRomLookup): EmulatorState {
         val message = when (lookup) {
+            is FrontendRomLookup.UnavailableInRomM -> return unavailableInRomM(lookup.isUnknown)
             is FrontendRomLookup.Found -> {
+                if (lookup.rom.isInRomM) return EmulatorState.ValidatingRom(lookup.rom)
                 val saveDirectory = if (settingsRepository.saveNextToRomFile()) {
                     lookup.rom.parentTreeUri
                 } else {
@@ -848,6 +861,11 @@ class EmulatorViewModel @Inject constructor(
             _emulatorState.value = EmulatorState.LoadingRom()
             currentRom = rom
             activeRomConfig.value = rom
+            RomMSession.prepare(rom)
+            if (rom.isInRomM && !RomMManager.isConnected()) {
+                _emulatorState.value = unavailableInRomM()
+                return@coroutineScope
+            }
             val isRetroAchievementsEnabledForLaunch = PhantomPlayer.current == null && isRetroAchievementsEnabledForLaunch(rom)
             val endpointSnapshot = if (isRetroAchievementsEnabledForLaunch) {
                 retroAchievementsEndpointProvider.beginSession()
@@ -944,6 +962,8 @@ class EmulatorViewModel @Inject constructor(
             Log.e("EmulatorViewModel", "Failed to launch ROM '${rom.name}'", exception)
             disableRetroAchievementsRuntime(reason = "rom_launch_exception")
             _emulatorState.value = EmulatorState.RomLoadError(rom.unsupportedReason)
+        } finally {
+            if (_emulatorState.value !is EmulatorState.RunningRom) RomMGameSession.stopped()
         }
     }
 
@@ -1881,6 +1901,7 @@ class EmulatorViewModel @Inject constructor(
         val session = sessionCoroutineScope.coroutineContext[Job] ?: return
         if (!session.isActive) return
         session.cancel()
+        RomMSession.stopping()
         viewModelScope.launch {
             session.join()
             withContext(Dispatchers.IO) { emulatorManager.stopEmulator() }
@@ -1901,7 +1922,9 @@ class EmulatorViewModel @Inject constructor(
         unloadAndReleaseActiveRuntimeAuthenticationLease("emulator_stopped")
         activeRuntimeBridgeConfig = null
         activeRuntimePath = RetroAchievementsRuntimePath.DISABLED
+        RomMSession.stopping()
         emulatorManager.stopEmulator()
+        RomMGameSession.stopped()
         screenshotFrameBufferProvider.clearBuffer()
     }
 

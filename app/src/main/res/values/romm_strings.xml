@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="romm_settings_summary">Play games from your RomM server and sync their saves</string>
+    <string name="romm_connect">Connect to RomM</string>
+    <string name="romm_game_unknown">This game isn\'t in your RomM library.</string>
+</resources>
