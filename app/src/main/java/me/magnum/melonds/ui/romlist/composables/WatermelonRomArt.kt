@@ -33,6 +33,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomIconSource
+import me.magnum.melonds.romm.isInRomM
 import me.magnum.melonds.ui.theme.SpaceGrotesk
 import me.magnum.melonds.ui.theme.WatermelonMono
 import kotlin.math.absoluteValue
@@ -129,6 +130,8 @@ fun RomMiniIcon(
     raCoverUrl: String? = null,
     size: Dp = 27.dp,
 ) {
+    // RomM: the game's icon is only known once it has been started.
+    if (rom.isInRomM && rom.metadataPending && raCoverUrl == null) return
     val context = LocalContext.current
     var raFailed by remember(rom.uri, raCoverUrl) { mutableStateOf(false) }
     Box(

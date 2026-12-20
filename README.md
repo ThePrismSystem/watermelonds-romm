@@ -1,3 +1,26 @@
+# This fork: WatermelonDS RomM
+
+WatermelonDS RomM adds [RomM](https://github.com/rommapp/romm) to WatermelonDS. Sign in to your RomM server under Settings > RomM, or with "Connect to RomM" on the empty game list, and the DS and DSi games in your RomM library show up beside the ones on the device. A game is downloaded through [RomM-On-Demand](https://github.com/ThePrismSystem/RomM-On-Demand) when you start it.
+
+- It plays `.nds`, `.dsi`, `.ids` and `.ndz` files, and those in `.zip` and `.7z` archives.
+- WatermelonDS loads a whole game into memory, so a game starts once all of it has arrived. What was downloaded stays in a cache, and the next start uses that.
+- A game that is both on the device and in RomM shows once, as the local copy.
+- RomM's games are in a "RomM" folder when you browse by folder. They use RomM's covers; WatermelonDS's own covers fill in for games that have none in RomM.
+- Saves and save states (slots 1 to 8) sync with RomM, for games on the device too. RomM's save comes down before the game starts and the device's save goes up when it stops. When RomM has a save this device hasn't seen, you pick which one to play with; "RomM saves" in a game's menu opens the same choice at any time. The quick save stays on the device.
+- "Show RomM Streaming Stats" in the RomM settings shows the download speed and how much of the game is cached.
+
+It installs beside WatermelonDS as its own app (`io.github.theprismsystem.watermelondsromm`) and needs Android 8 or newer. Its updater follows this repository's releases. Release tags name the WatermelonDS version they are based on, such as `0.8.1-romm.1`. Please don't report problems with this fork to WatermelonDS.
+
+Other apps can start a game in RomM by its file ID, with `romm://<file ID>/<name>` as the address for the `LAUNCH_ROM` action.
+
+To build it you need the Android SDK with NDK 30.0.16248370 and CMake 3.22.1, Java 21, Ninja and Rust (with rustup):
+
+```sh
+git submodule update --init --recursive
+externals/RomM-On-Demand/android/build-libromm.sh arm64-v8a romm/sdk
+./gradlew :app:assembleGitHubProdRelease -Promm.abi=arm64-v8a
+```
+
 # WatermelonDS
 
 <p align="center">

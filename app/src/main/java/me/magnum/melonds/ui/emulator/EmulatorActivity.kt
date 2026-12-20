@@ -611,6 +611,7 @@ open class EmulatorActivity : AppCompatActivity() {
         binding = ActivityEmulatorBinding.inflate(layoutInflater)
         supportRequestWindowFeature(Window.FEATURE_NO_TITLE)
         setContentView(binding.root)
+        io.github.theprismsystem.romm.ui.RomMGameOverlay.addTo(this)
         if (MultiplayerSession.active) {
             lifecycleScope.launch {
                 var notified = false

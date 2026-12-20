@@ -3,9 +3,11 @@ package me.magnum.melonds.ui.settings.fragments
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.preference.Preference
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.theprismsystem.romm.ui.RomMSettingsActivity
 import me.magnum.melonds.R
 import me.magnum.melonds.ui.settings.PreferenceFragmentTitleProvider
 
@@ -16,6 +18,10 @@ class MainPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitl
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.pref_main, rootKey)
+        findPreference<Preference>("settings_home_romm")?.setOnPreferenceClickListener {
+            RomMSettingsActivity.launch(requireContext())
+            true
+        }
     }
 
     override fun onCreateRecyclerView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?): RecyclerView {

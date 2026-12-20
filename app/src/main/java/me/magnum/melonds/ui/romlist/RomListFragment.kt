@@ -37,7 +37,10 @@ import me.magnum.melonds.impl.RomSaveFileManager
 import me.magnum.melonds.multiplayer.phantom.PhantomActivity
 import me.magnum.melonds.ui.emulator.EmulatorActivity
 import me.magnum.melonds.parcelables.RomParcelable
+import io.github.theprismsystem.romm.R as RomMR
 import me.magnum.melonds.R
+import me.magnum.melonds.romm.RomMLibrary
+import me.magnum.melonds.romm.isInRomM
 import me.magnum.melonds.ui.common.LoadingDialog
 import me.magnum.melonds.ui.romdetails.RomDetailsActivity
 import me.magnum.melonds.ui.romlist.composables.RomBrowserScreen
@@ -187,6 +190,9 @@ class RomListFragment : Fragment() {
                             } },
                             onSendSaveFile = { rom -> withPreparedRom(rom, ::shareSaveFile) },
                             onImportSaveFile = { rom -> withPreparedRom(rom, ::requestSaveFileImport) },
+                            onPickRomMSaves = currentContextRom?.takeIf(RomMLibrary::canPickSaves)?.let { rom ->
+                                { RomMLibrary.pickSaves(rom) { if (isAdded) parentFragmentManager else null } }
+                            },
                         )
                     }
                 }
@@ -223,7 +229,8 @@ class RomListFragment : Fragment() {
                 dialog.dismiss()
             }
             if (prepared == null) {
-                Toast.makeText(requireContext(), R.string.rom_metadata_unavailable, Toast.LENGTH_LONG).show()
+                val message = if (rom.isInRomM) RomMR.string.romm_stream_unavailable else R.string.rom_metadata_unavailable
+                Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
             } else {
                 action(prepared)
             }

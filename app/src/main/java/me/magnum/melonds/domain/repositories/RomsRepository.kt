@@ -34,4 +34,5 @@ sealed interface FrontendRomLookup {
     data class NameNotFound(val name: String, val searchedDirectories: List<String>) : FrontendRomLookup
     data class AmbiguousName(val name: String) : FrontendRomLookup
     data object UnverifiedLocation : FrontendRomLookup
+    data class UnavailableInRomM(val isUnknown: Boolean) : FrontendRomLookup
 }

@@ -27,12 +27,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import io.github.theprismsystem.romm.R as RomMR
 import me.magnum.melonds.R
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.ui.theme.SpaceGrotesk
@@ -50,6 +53,7 @@ fun RomContextMenu(
     onSendSaveFile: (Rom) -> Unit,
     onPlayWithClone: (Rom) -> Unit,
     onImportSaveFile: (Rom) -> Unit,
+    onPickRomMSaves: (() -> Unit)? = null,
     raCoverUrl: String? = null,
     useCoverArt: Boolean = true,
 ) {
@@ -153,6 +157,17 @@ fun RomContextMenu(
                         onDismiss()
                     },
                 )
+                if (onPickRomMSaves != null) {
+                    ContextItem(
+                        icon = ImageVector.vectorResource(RomMR.drawable.romm_ic_cloud),
+                        iconTint = colors.text2,
+                        label = stringResource(RomMR.string.romm_saves_menu),
+                        onClick = {
+                            onPickRomMSaves()
+                            onDismiss()
+                        },
+                    )
+                }
             }
         }
         }

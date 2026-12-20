@@ -244,7 +244,7 @@ target_include_directories(melonDS-android-frontend PRIVATE
 find_library(android-lib android)
 find_library(jnigraphics-lib jnigraphics)
 
-target_link_libraries(melonDS-android-frontend
+target_link_libraries(melonDS-android-frontend PRIVATE
         ${android-lib}
         ${jnigraphics-lib}
         core
@@ -262,3 +262,7 @@ target_link_libraries(melonDS-android-frontend
 if (MELONDS_HAS_ADRENOTOOLS)
     add_dependencies(melonDS-android-frontend main_hook file_redirect_hook gsl_alloc_hook hook_impl)
 endif()
+
+# RomM: stream games from a RomM server through RomM-On-Demand.
+include(../externals/RomM-On-Demand/android/native/RomMKit.cmake)
+romm_kit_add(melonDS-android-frontend "${CMAKE_CURRENT_SOURCE_DIR}/../romm/sdk/lib/${ANDROID_ABI}/libromm.so")

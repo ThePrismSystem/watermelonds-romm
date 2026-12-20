@@ -7,6 +7,7 @@ data class Version(
     val patch: Int,
     val qualifierNumber: Int = 0,
     val revisionNumber: Int = 0,
+    val rommRelease: Int = 0, // RomM: this fork's releases add -romm.1 and so on
 ) : Comparable<Version> {
     enum class ReleaseType {
         ALPHA,
@@ -20,7 +21,7 @@ data class Version(
         val Nightly = Version(ReleaseType.NIGHTLY, -1, -1, -1)
 
         private val standardPattern = Regex(
-            """^v?(\d+)\.(\d+)\.(\d+)(?:[-.](alpha|beta|rc)(?:[-.]?(\d+))?)?(?:[-.]fix(\d*))?$""",
+            """^v?(\d+)\.(\d+)\.(\d+)(?:[-.](alpha|beta|rc)(?:[-.]?(\d+))?)?(?:[-.]fix(\d*))?(?:-romm\.(\d+))?$""",
             RegexOption.IGNORE_CASE,
         )
         private val legacyPattern = Regex(
@@ -44,11 +45,12 @@ data class Version(
                     qualifierNumber = match.groupValues[5].toIntOrNull() ?: 0,
                     revisionNumber = match.groupValues[6].let {
                         when {
-                            it.isEmpty() && normalized.endsWith(".fix", true) -> 1
+                            it.isEmpty() && normalized.substringBefore("-romm.").endsWith(".fix", true) -> 1
                             it.isEmpty() -> 0
                             else -> it.toInt()
                         }
                     },
+                    rommRelease = match.groupValues[7].toIntOrNull() ?: 0,
                 )
             }
 
@@ -95,17 +97,20 @@ data class Version(
         if (typeComparison != 0) return typeComparison
         val qualifierComparison = qualifierNumber.compareTo(other.qualifierNumber)
         if (qualifierComparison != 0) return qualifierComparison
-        return revisionNumber.compareTo(other.revisionNumber)
+        val revisionComparison = revisionNumber.compareTo(other.revisionNumber)
+        if (revisionComparison != 0) return revisionComparison
+        return rommRelease.compareTo(other.rommRelease)
     }
 
     override fun toString(): String {
+        val rommSuffix = if (rommRelease > 0) "-romm.$rommRelease" else ""
         return when (type) {
             ReleaseType.NIGHTLY -> "nightly"
             ReleaseType.FINAL -> "$major.$minor.$patch"
             ReleaseType.ALPHA -> legacyOrNumbered("alpha") + revisionSuffix()
             ReleaseType.BETA -> legacyOrNumbered("beta") + revisionSuffix()
             ReleaseType.RC -> "$major.$minor.$patch-rc$qualifierNumber${revisionSuffix()}"
-        }
+        } + rommSuffix
     }
 
     private fun legacyOrNumbered(label: String): String {

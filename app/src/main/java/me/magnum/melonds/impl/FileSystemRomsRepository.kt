@@ -46,6 +46,8 @@ import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.domain.repositories.FrontendRomLookup
 import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
+import me.magnum.melonds.romm.RomMLibrary
+import me.magnum.melonds.romm.isInRomM
 import me.magnum.melonds.impl.dtos.rom.RomConfigDto
 import me.magnum.melonds.impl.dtos.rom.RomDto
 import me.magnum.melonds.impl.dtos.rom.RomDirectoryFileDto
@@ -154,6 +156,14 @@ class FileSystemRomsRepository(
                 onRomSearchDirectoriesChanged(directories)
             }
         }
+
+        coroutineScope.launch {
+            RomMLibrary.changes.collect {
+                if (!areRomsLoaded.get()) return@collect
+                scanningStatusSubject.first { it == RomScanningStatus.NOT_SCANNING }
+                updateRomMGames()
+            }
+        }
     }
 
     private fun onRomSearchDirectoriesChanged(searchDirectories: Array<Uri>) {
@@ -175,6 +185,7 @@ class FileSystemRomsRepository(
 
         if (removedDirectoryUris.isNotEmpty()) {
             removeRomsForDirectories(removedDirectoryUris)
+            updateRomMGames()
         }
 
         if (addedDirectoryStrings.isNotEmpty()) {
@@ -183,6 +194,7 @@ class FileSystemRomsRepository(
                 scanForNewRoms(targetDirectories = addedDirectoryStrings).collect {
                     addRom(it)
                 }
+                updateRomMGames()
                 finishScanBatch()
                 scanningStatusSubject.emit(RomScanningStatus.NOT_SCANNING)
                 enqueuePendingRomMetadata()
@@ -228,6 +240,9 @@ class FileSystemRomsRepository(
     }
 
     override suspend fun getFrontendRomAtUri(uri: Uri): FrontendRomLookup = withContext(Dispatchers.IO) {
+        if (RomMLibrary.isGame(uri)) {
+            return@withContext findRomMGame(uri)?.let { FrontendRomLookup.Found(it) } ?: FrontendRomLookup.UnavailableInRomM(RomMLibrary.isUnknown(uri))
+        }
         val incomingDocumentId = documentId(uri)
         val descriptorFile by lazy {
             FileUtils.getAbsolutePathFromSingleUri(context, uri)
@@ -331,7 +346,8 @@ class FileSystemRomsRepository(
     }
 
     override suspend fun getRomAtUri(uri: Uri): Rom? = withContext(Dispatchers.IO) {
-        val allRoms = getRoms().first()
+        if (RomMLibrary.isGame(uri)) return@withContext findRomMGame(uri)
+        val allRoms = getRoms().first().filterNot { it.isInRomM }
 
         // Quick exact URI match first (no filename needed)
         allRoms.find { rom -> rom.uri == uri }?.let { return@withContext prepareRomForUse(it) }
@@ -358,6 +374,39 @@ class FileSystemRomsRepository(
             ?.let { rom ->
                 applyRestoredRomMetadata(rom, readRomOptionsConfig(rom))
             }
+    }
+
+    /** A game in RomM with its details, which are read when it is first needed. */
+    private suspend fun findRomMGame(uri: Uri): Rom? {
+        getRoms().first()
+        val game = synchronized(roms) { roms[uri] } ?: RomMLibrary.findGame(uri) ?: return null
+        if (synchronized(roms) { game.uri !in roms }) updateRomMGames()
+        if (synchronized(roms) { game.uri in roms }) return prepareRomForUse(game)
+        // The list shows the copy on the device instead.
+        return romFileProcessorFactory.getFileRomProcessorForFileName(game.fileName)?.getRomFromUri(game.uri, null)
+            ?.copy(name = game.name)?.let { applyRestoredRomMetadata(it, readRomOptionsConfig(it)) }
+    }
+
+    /** Makes the list match RomM's games, without those that are on the device too. */
+    private fun updateRomMGames() {
+        val games = RomMLibrary.games(romSnapshot().filterNot { it.isInRomM })
+        val addresses = games.mapTo(HashSet()) { it.uri }
+        val known = synchronized(roms) { roms.keys.toSet() }
+        val added = games.filter { it.uri !in known }.map { applyRestoredRomMetadata(it, null) }
+        val removed = removeStoredRoms { it.isInRomM && it.uri !in addresses }
+        var changed = removed || added.isNotEmpty()
+        synchronized(roms) {
+            for (game in games) {
+                val current = roms[game.uri]?.takeIf { it.name != game.name } ?: continue
+                roms[game.uri] = current.copy(name = game.name)
+                changed = true
+            }
+            for (game in added) {
+                roms[game.uri] = game
+                metadataVersions[game.uri] = ++nextMetadataVersion
+            }
+        }
+        if (changed) onRomsChanged()
     }
 
     private fun replaceCartridge(rom: Rom, cartridge: CartridgeId?): Boolean = synchronized(roms) {
@@ -412,6 +461,7 @@ class FileSystemRomsRepository(
                 addRom(it)
             }
 
+            updateRomMGames()
             finishScanBatch()
             scanningStatusSubject.emit(RomScanningStatus.NOT_SCANNING)
             enqueuePendingRomMetadata()
@@ -496,7 +546,7 @@ class FileSystemRomsRepository(
     }
 
     private fun enqueuePendingRomMetadata() {
-        romSnapshot().filter { it.metadataPending }.forEach { enqueueRomMetadata(it) }
+        romSnapshot().filter { it.metadataPending && !it.isInRomM }.forEach { enqueueRomMetadata(it) }
     }
 
     private fun enqueueRomMetadata(rom: Rom): Deferred<Rom?>? {
@@ -523,13 +573,15 @@ class FileSystemRomsRepository(
                     return@request roms[rom.uri]
                 }
                 val current = roms[rom.uri] ?: return@synchronized null
+                // RomM may be out of reach, so the game stays and can be read later.
+                if (loaded == null && current.isInRomM) return@synchronized null
                 metadataVersions.remove(rom.uri)
                 if (loaded == null) {
                     roms.remove(rom.uri)
                     null
                 } else {
                     current.copy(
-                        name = loaded.name,
+                        name = if (current.isInRomM) current.name else loaded.name,
                         developerName = loaded.developerName,
                         isDsiWareTitle = loaded.isDsiWareTitle,
                         retroAchievementsHash = loaded.retroAchievementsHash,
@@ -621,7 +673,7 @@ class FileSystemRomsRepository(
             onRomsChanged()
         }
         flushRomDataSave()
-        if (romSnapshot().none { it.metadataPending } && romMetadataMirrorPending.getAndSet(false)) {
+        if (romSnapshot().none { it.metadataPending && !it.isInRomM } && romMetadataMirrorPending.getAndSet(false)) {
             synchronized(romDataSaveLock) { saveRomMetadataMirror(romSnapshot()) }
         }
     }
@@ -914,11 +966,12 @@ class FileSystemRomsRepository(
             addRom(it)
         }
         for (rom in romSnapshot()) {
-            if (rom.cartridge != null || rom.metadataPending || rom.isDsiWareTitle || rom.unsupportedReason != null ||
+            if (rom.isInRomM || rom.cartridge != null || rom.metadataPending || rom.isDsiWareTitle || rom.unsupportedReason != null ||
                 unavailableDirectories.any { isRomInDirectory(rom, it) }) continue
             val info = romFileProcessorFactory.getFileRomProcessorForFileName(rom.fileName)?.getSourceRomInfo(rom)
             if (info != null && replaceCartridge(rom, info.cartridge)) onRomsChangedFromScan()
         }
+        updateRomMGames()
         finishScanBatch()
         if (!cacheReadResult.isValid && !scannedRom) {
             onRomsChanged(persist = false)

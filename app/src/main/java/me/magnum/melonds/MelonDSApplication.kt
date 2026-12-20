@@ -31,6 +31,7 @@ import android.system.Os
 import android.util.Log
 import java.io.File
 import me.magnum.melonds.migrations.Migrator
+import me.magnum.melonds.romm.RomMLibrary
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -93,6 +94,7 @@ class MelonDSApplication : Application(), Configuration.Provider {
             UriFileHandler(this, uriHandler),
             settingsRepository.getVulkanDriverConfiguration(applicationInfo.nativeLibraryDir),
         )
+        RomMLibrary.initialize(this, settingsRepository)
     }
 
     private fun giveLibrashaderACacheDirectory() {

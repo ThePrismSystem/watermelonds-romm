@@ -1,0 +1,119 @@
+# Builds WatermelonDS RomM (arm64) for pull requests, main and release tags, and attaches the APK to
+# the run. A tag named after the WatermelonDS version it's based on, then -romm. and a number (such
+# as 0.8.1-romm.1), also publishes the APK as a GitHub release, which the in-app updater offers.
+#
+# WatermelonDS's own workflows stay as they are, so that its releases merge cleanly; they are turned
+# off in this repository's Actions settings.
+name: Android
+
+on:
+  push:
+    branches: [main]
+    tags: ["*-romm.*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NDK_VERSION: 30.0.16248370
+  CMAKE_VERSION: 3.22.1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install the Android NDK, CMake and Ninja
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --install "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Cache vcpkg
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/romm-kit/vcpkg
+            ~/.cache/vcpkg/archives
+          key: vcpkg-${{ hashFiles('externals/RomM-On-Demand/packaging/common/vcpkg-revision.txt', 'externals/RomM-On-Demand/android/build-libromm.sh') }}
+
+      - name: Build RomM-On-Demand
+        run: externals/RomM-On-Demand/android/build-libromm.sh arm64-v8a romm/sdk
+
+      - name: Set up signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          keystore="$RUNNER_TEMP/release.jks"
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            base64 -d <<< "$KEYSTORE_BASE64" > "$keystore"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "Release tags need the signing secrets" >&2
+            exit 1
+          else
+            # A key for this run only: its APK doesn't install over one from another run.
+            KEYSTORE_PASSWORD=temporary KEY_ALIAS=temporary
+            keytool -genkeypair -keystore "$keystore" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 30 -dname "CN=temporary"
+          fi
+          {
+            echo "MELONDS_KEYSTORE=$keystore"
+            echo "MELONDS_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "MELONDS_KEY_ALIAS=$KEY_ALIAS"
+            echo "MELONDS_KEY_PASSWORD=$KEYSTORE_PASSWORD"
+          } >> local.properties
+
+      - name: Run the tests
+        run: ./gradlew --no-daemon -Promm.abi=arm64-v8a :romm-kit:testDebugUnitTest :app:testGitHubProdReleaseUnitTest
+
+      - name: Build the APK
+        run: |
+          version="$(git rev-parse --short HEAD)"
+          release=0
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            version="$GITHUB_REF_NAME"
+            release="${version##*-romm.}"
+            if ! grep -qF "versionName = \"${version%-romm.*}\"" buildSrc/src/main/kotlin/AppConfig.kt; then
+              echo "$version isn't based on the version in AppConfig.kt" >&2
+              exit 1
+            fi
+          fi
+          ./gradlew --no-daemon -Promm.abi=arm64-v8a -Promm.release="$release" :app:assembleGitHubProdRelease
+          rm -f "$RUNNER_TEMP/release.jks"
+          cp app/build/outputs/apk/gitHubProd/release/*.apk "WatermelonDSRomM-$version.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: watermelonds-romm-apk
+          path: WatermelonDSRomM-*.apk
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" WatermelonDSRomM-*.apk --repo "$GITHUB_REPOSITORY"
+          --title "WatermelonDS RomM $GITHUB_REF_NAME" --generate-notes
+          --notes "WatermelonDS ${GITHUB_REF_NAME%-romm*} with RomM streaming and save sync, for Android (arm64).
+          It installs next to WatermelonDS."

@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.theprismsystem.romm.ui.RomMSettingsActivity
 import me.magnum.melonds.R
 import me.magnum.melonds.common.Permission
 import me.magnum.melonds.common.contracts.DirectoryPickerContract
@@ -40,6 +41,7 @@ class NoRomSearchDirectoriesFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        binding.buttonRomm.setOnClickListener { RomMSettingsActivity.launch(requireContext()) }
 
         val packageManager = requireActivity().packageManager
         val directoryPickerContract = DirectoryPickerContract(Permission.READ_WRITE)

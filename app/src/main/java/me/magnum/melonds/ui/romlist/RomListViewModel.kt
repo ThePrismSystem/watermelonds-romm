@@ -41,6 +41,8 @@ import me.magnum.melonds.domain.repositories.RomsRepository
 import me.magnum.melonds.domain.repositories.SettingsRepository
 import me.magnum.melonds.domain.services.DSiNandManager
 import me.magnum.melonds.impl.RomIconProvider
+import me.magnum.melonds.romm.RomMLibrary
+import me.magnum.melonds.romm.isInRomM
 import me.magnum.melonds.utils.EventSharedFlow
 import me.magnum.melonds.utils.SubjectSharedFlow
 import me.magnum.melonds.ui.romlist.RomBrowserEntry
@@ -70,6 +72,8 @@ class RomListViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, settingsRepository.isRomCoverEnabled())
     private val boxArtRequestsInFlight = mutableSetOf<String>()
     private val retryableBoxArtRequests = mutableSetOf<String>()
+    private val romMCoversMissing = mutableMapOf<String, Rom>()
+    private val romMFolder = RootDirectory(Uri.EMPTY, RomMLibrary.FOLDER_ID, "RomM", "")
     private val boxArtSemaphore = kotlinx.coroutines.sync.Semaphore(4)
 
     suspend fun prepareRom(rom: Rom): Rom? {
@@ -89,7 +93,9 @@ class RomListViewModel @Inject constructor(
                 val result = runCatching { boxArtRepository.getLibraryBoxArtUrl(rom, boxArtSemaphore) }
                 val error = result.exceptionOrNull()
                 if (error is CancellationException) throw error
+                val isRomMCoverMissing = rom.isInRomM && RomMLibrary.cover(rom) == null
                 synchronized(boxArtRequestsInFlight) {
+                    if (isRomMCoverMissing) romMCoversMissing[key] = rom
                     if (error is CoverVerificationUnavailable) {
                         retryableBoxArtRequests.add(key)
                     } else {
@@ -162,12 +168,21 @@ class RomListViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            settingsRepository.observeRomSearchDirectories()
-                .distinctUntilChanged()
-                .collect { directories ->
-                    _hasSearchDirectories.tryEmit(directories.isNotEmpty())
+            RomMLibrary.coverChanges.collect {
+                val missing = synchronized(boxArtRequestsInFlight) {
+                    retryableBoxArtRequests.addAll(romMCoversMissing.keys)
+                    romMCoversMissing.values.toList().also { romMCoversMissing.clear() }
+                }
+                missing.forEach(::requestBoxArt)
+            }
+        }
 
-                    val roots = directories.mapNotNull { directory ->
+        viewModelScope.launch {
+            combine(settingsRepository.observeRomSearchDirectories().distinctUntilChanged(), RomMLibrary.signedIn, ::Pair)
+                .collect { (directories, isRomMSignedIn) ->
+                    _hasSearchDirectories.tryEmit(directories.isNotEmpty() || isRomMSignedIn)
+
+                    val roots = listOfNotNull(romMFolder.takeIf { isRomMSignedIn }) + directories.mapNotNull { directory ->
                         runCatching {
                             val docId = DocumentsContract.getTreeDocumentId(directory)
                             RootDirectory(
@@ -188,7 +203,7 @@ class RomListViewModel @Inject constructor(
             romsRepository.getRoms().collect { romList ->
                 val romsWithDocIds = withContext(Dispatchers.Default) {
                     romList.map { rom ->
-                        val parentDocId = rom.parentTreeUri?.let { runCatching { DocumentsContract.getDocumentId(it) }.getOrNull() }
+                        val parentDocId = if (rom.isInRomM) RomMLibrary.FOLDER_ID else rom.parentTreeUri?.let { runCatching { DocumentsContract.getDocumentId(it) }.getOrNull() }
                         buildRomWithParent(rom, parentDocId)
                     }
                 }
@@ -789,7 +804,7 @@ class RomListViewModel @Inject constructor(
         statuses: List<RomDirectoryScanStatus>
     ): List<DirectoryCacheStatusUi> {
         val statusMap = statuses.associateBy { it.directoryUri.toString() }
-        return roots.map { root ->
+        return roots.filter { it != romMFolder }.map { root ->
             val status = statusMap[root.uri.toString()]
             DirectoryCacheStatusUi(
                 directoryName = root.displayName,
